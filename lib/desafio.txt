@@ -1,0 +1,35 @@
+Cenário de conflito: 
+Um usuário edita uma despesa enquanto está offline
+(ex.: altera de R$25 para R$50). Porém, essa mesma despesa já tinha sido
+excluída em outro dispositivo que estava online.
+
+Modelo de dados: 
+Cada despesa possui um uuid (id único global), um campo updatedAt (timestamp UTC) 
+e um campo deleted (booleano, usado como tombstone para marcar exclusões).
+
+Estratégia adotada: 
+A sincronização compara os registros pelo uuid. 
+- Para alterações normais, vale a regra do Last-Writer-Wins (quem tiver o
+updatedAt mais recente vence). 
+- No caso específico de conflito entre edição e exclusão: 
+   - Se no servidor o registro está com deleted = true e o updatedAt for mais novo 
+   que o local, a exclusão prevalece e o item é apagado também no dispositivo. 
+   - Se no dispositivo local o updatedAt for mais recente, mas no servidor o item 
+   já está marcado como excluído, a exclusão é respeitada. A edição do usuário não 
+   é perdida: ela é salva como uma nova despesa com um novo uuid, e o item antigo 
+   continua tombstoned.
+
+Justificativa: 
+Essa escolha evita “ressuscitar” registros que já foram
+apagados em outro lugar, mas ao mesmo tempo preserva o esforço do
+usuário que editou o item offline. O resultado prático é que o usuário
+não perde sua ação, apenas ela aparece como uma nova despesa.
+
+Detalhes adicionais: 
+- Os tombstones ficam armazenados por um período
+(ex.: 30 dias) antes da remoção definitiva. 
+- Em caso de empate no updatedAt, pode-se usar deviceId ou um contador lógico
+como critério de desempate. 
+- Na interface, após a sincronização, o app pode mostrar uma
+mensagem amigável, por exemplo: “Sua edição foi salva como uma nova
+despesa.” com opção de visualizar ou desfazer.
